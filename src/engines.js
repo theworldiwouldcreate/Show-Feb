@@ -156,9 +156,44 @@ async function getTMDBDetails(tmdbId, mediaType) {
     const title = mediaType === 'tv' ? data.name : data.title;
     const releaseDate = mediaType === 'tv' ? data.first_air_date : data.release_date;
     const year = releaseDate ? releaseDate.split('-')[0] : '';
-    return { title: title || `TMDB ${tmdbId}`, year };
+    return { title: title || '', year };
   } catch (_) {
-    return { title: `TMDB ${tmdbId}`, year: '' };
+    return { title: '', year: '' };
+  }
+}
+
+/**
+ * Fallback lookup via FebBox public search if ShowBox proxy omits mid.
+ */
+async function searchFebBoxMidByTitle(title, year, mediaType, cookieHeader) {
+  if (!title) return null;
+  try {
+    const searchUrl = `${FEBBOX_ORIGIN}/search/index?keyword=${encodeURIComponent(title)}&json=1`;
+    const resp = await fetch(searchUrl, {
+      headers: {
+        'User-Agent': USER_AGENT,
+        'X-Requested-With': 'XMLHttpRequest',
+        Cookie: cookieHeader,
+      },
+    });
+    const data = await resp.json().catch(() => null);
+    const list = data?.data?.list || data?.data || [];
+    if (!Array.isArray(list)) return null;
+
+    const targetBoxType = mediaType === 'tv' ? 2 : 1;
+    const normTitle = title.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    const exact = list.find((item) => {
+      const itemTitle = String(item.title || item.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const boxOk = !item.box_type || Number(item.box_type) === targetBoxType;
+      const yearOk = !year || !item.year || String(item.year) === String(year);
+      return boxOk && yearOk && itemTitle === normTitle;
+    });
+
+    const match = exact || list.find((item) => !item.box_type || Number(item.box_type) === targetBoxType) || list[0];
+    return match ? (match.id || match.mid || null) : null;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -183,11 +218,11 @@ export async function getShowBoxData({ tmdbId, mediaType = 'movie', season = nul
       },
     });
     if (resp.ok) {
-      const data = await resp.json();
+      const data = await resp.json().catch(() => null);
       showboxId = data?.id || data?.mid || data?.data?.id || data?.data?.mid || null;
 
       if (data?.success && Array.isArray(data.versions)) {
-        let baseTitle = mediaInfo.title;
+        let baseTitle = mediaInfo.title || `TMDB ${tmdbId}`;
         if (mediaType === 'tv' && season && episode) {
           baseTitle += ` S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
         }
@@ -219,6 +254,16 @@ export async function getShowBoxData({ tmdbId, mediaType = 'movie', season = nul
     console.error('[ShowBox Worker Error]', err.message);
   }
 
+  // Fallback: resolve showboxId directly via FebBox search if proxy failed
+  if (!showboxId && mediaInfo.title) {
+    showboxId = await searchFebBoxMidByTitle(
+      mediaInfo.title,
+      mediaInfo.year,
+      mediaType,
+      formatCookie(uiToken)
+    );
+  }
+
   return { streams, showboxId, mediaInfo };
 }
 
@@ -243,6 +288,20 @@ function parseQualityBlocksFromHtml(html) {
   return items;
 }
 
+async function listFebBoxFolder(shareKey, parentId, cookieHeader) {
+  const listUrl = `${FEBBOX_ORIGIN}/file/file_share_list?share_key=${encodeURIComponent(shareKey)}&pwd=&parent_id=${encodeURIComponent(parentId)}&is_html=0`;
+  const resp = await fetch(listUrl, {
+    headers: {
+      'User-Agent': USER_AGENT,
+      'X-Requested-With': 'XMLHttpRequest',
+      Referer: `${FEBBOX_ORIGIN}/share/${shareKey}`,
+      Cookie: cookieHeader,
+    },
+  });
+  const json = await resp.json().catch(() => null);
+  return json?.data?.file_list || [];
+}
+
 export async function getFebBoxStreams({ showboxId, mediaType, season, episode, uiToken }) {
   if (!showboxId || !uiToken) return [];
   const cookieHeader = formatCookie(uiToken);
@@ -263,23 +322,20 @@ export async function getFebBoxStreams({ showboxId, mediaType, season, episode, 
     const shareKey = shareKeyMatch ? shareKeyMatch[1] : shareLink.split('/').pop();
     if (!shareKey) return [];
 
-    const listUrl = `${FEBBOX_ORIGIN}/file/file_share_list?share_key=${encodeURIComponent(shareKey)}&pwd=&parent_id=0&is_html=0`;
-    const listRes = await fetch(listUrl, {
-      headers: {
-        'User-Agent': USER_AGENT,
-        'X-Requested-With': 'XMLHttpRequest',
-        Referer: `${FEBBOX_ORIGIN}/share/${shareKey}`,
-        Cookie: cookieHeader,
-      },
-    }).then((r) => r.json()).catch(() => null);
-
-    const topList = listRes?.data?.file_list || [];
+    const topList = await listFebBoxFolder(shareKey, 0, cookieHeader);
     let targetFiles = [];
 
     if (mediaType === 'movie') {
       targetFiles = topList.filter((f) => !f.is_dir && isLikelyVideo(f.file_name || f.name));
+      if (targetFiles.length === 0) {
+        const subFolders = topList.filter((f) => f.is_dir || f.type === 'folder');
+        for (const folder of subFolders) {
+          const subFiles = await listFebBoxFolder(shareKey, folder.fid, cookieHeader);
+          targetFiles.push(...subFiles.filter((f) => !f.is_dir && isLikelyVideo(f.file_name || f.name)));
+        }
+      }
     } else {
-      const seasonRegex = /season[^0-9]{0,3}0*(\d+)\b/i;
+      const seasonRegex = /(?:season|s)[^0-9]{0,3}0*(\d+)\b/i;
       const seasonFolder = topList.find((f) => {
         if (!f.is_dir && f.type !== 'folder') return false;
         const m = seasonRegex.exec(f.file_name || f.name || '');
@@ -288,16 +344,7 @@ export async function getFebBoxStreams({ showboxId, mediaType, season, episode, 
 
       let candidateFiles = topList;
       if (seasonFolder) {
-        const epUrl = `${FEBBOX_ORIGIN}/file/file_share_list?share_key=${encodeURIComponent(shareKey)}&pwd=&parent_id=${encodeURIComponent(seasonFolder.fid)}&is_html=0`;
-        const epRes = await fetch(epUrl, {
-          headers: {
-            'User-Agent': USER_AGENT,
-            'X-Requested-With': 'XMLHttpRequest',
-            Referer: `${FEBBOX_ORIGIN}/share/${shareKey}`,
-            Cookie: cookieHeader,
-          },
-        }).then((r) => r.json()).catch(() => null);
-        candidateFiles = epRes?.data?.file_list || [];
+        candidateFiles = await listFebBoxFolder(shareKey, seasonFolder.fid, cookieHeader);
       }
 
       targetFiles = candidateFiles.filter(
@@ -322,7 +369,7 @@ export async function getFebBoxStreams({ showboxId, mediaType, season, episode, 
 
       const parsedBlocks = parseQualityBlocksFromHtml(html);
       for (const block of parsedBlocks) {
-        if (!block.url || /\.m3u8(\?|$)/i.test(block.url)) continue;
+        if (!block.url) continue;
         const quality = normalizeQuality(block.quality, fileName);
         if (!quality) continue;
 
