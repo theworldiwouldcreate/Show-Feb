@@ -28,6 +28,33 @@ function decodeConfig(str) {
   }
 }
 
+function parseStreamId(rawIdParam, stremioType) {
+  const decoded = decodeURIComponent(String(rawIdParam || '')).trim();
+  const parts = decoded.split(':').filter(Boolean);
+
+  if (parts[0] === 'tmdb') {
+    const tmdbId = parts[1] || null;
+    const season = stremioType === 'series' && parts[2] ? Number(parts[2]) : null;
+    const episode = stremioType === 'series' && parts[3] ? Number(parts[3]) : null;
+    return {
+      tmdbId,
+      imdbId: null,
+      season: Number.isFinite(season) ? season : null,
+      episode: Number.isFinite(episode) ? episode : null,
+    };
+  }
+
+  const imdbId = parts[0] || null;
+  const season = stremioType === 'series' && parts[1] ? Number(parts[1]) : null;
+  const episode = stremioType === 'series' && parts[2] ? Number(parts[2]) : null;
+  return {
+    tmdbId: null,
+    imdbId,
+    season: Number.isFinite(season) ? season : null,
+    episode: Number.isFinite(episode) ? episode : null,
+  };
+}
+
 function extractStreamMeta(raw, label) {
   const filename = raw.filename || 'ShowFeb.Stream.mkv';
   const quality = raw.quality;
@@ -131,10 +158,11 @@ function formatStream(raw, label, style = 'showfeb') {
   return { name: `${m.quality} • ${m.engine}`, title: `${m.filename}\n${compactMeta}` };
 }
 
-async function resolveTmdbId(rawId, stremioType) {
-  if (rawId.startsWith('tmdb:')) return rawId.split(':')[1];
+async function resolveTmdbId(parsed, stremioType) {
+  if (parsed.tmdbId) return String(parsed.tmdbId);
+  if (!parsed.imdbId) return null;
   try {
-    const url = `https://api.themoviedb.org/3/find/${encodeURIComponent(rawId)}?api_key=${TMDB_API_KEY}&external_source=imdb_id`;
+    const url = `https://api.themoviedb.org/3/find/${encodeURIComponent(parsed.imdbId)}?api_key=${TMDB_API_KEY}&external_source=imdb_id`;
     const resp = await fetch(url);
     const data = await resp.json();
     if (stremioType === 'movie' && data.movie_results?.length) {
@@ -226,13 +254,8 @@ export default {
         if (!cfg || !cfg.t) return jsonResponse({ streams: [] });
 
         const type = streamMatch[2];
-        const id = decodeURIComponent(streamMatch[3]);
-        const parts = id.split(':');
-        const baseId = id.startsWith('tmdb:') ? `${parts[0]}:${parts[1]}` : parts[0];
-        const season = id.startsWith('tmdb:') ? Number(parts[2]) : Number(parts[1]);
-        const episode = id.startsWith('tmdb:') ? Number(parts[3]) : Number(parts[2]);
-
-        const tmdbId = await resolveTmdbId(baseId, type);
+        const parsed = parseStreamId(streamMatch[3], type);
+        const tmdbId = await resolveTmdbId(parsed, type);
         if (!tmdbId) return jsonResponse({ streams: [] });
 
         const mediaType = type === 'series' ? 'tv' : 'movie';
@@ -242,8 +265,8 @@ export default {
         const showboxResult = await getShowBoxData({
           tmdbId,
           mediaType,
-          season: season || null,
-          episode: episode || null,
+          season: parsed.season,
+          episode: parsed.episode,
           uiToken: cfg.t,
         });
 
@@ -254,8 +277,8 @@ export default {
           rawStreams = await getFebBoxStreams({
             showboxId: showboxResult.showboxId,
             mediaType,
-            season: season || null,
-            episode: episode || null,
+            season: parsed.season,
+            episode: parsed.episode,
             uiToken: cfg.t,
           });
         } else if (fallbackOrder === 'showbox-first') {
@@ -264,8 +287,8 @@ export default {
             rawStreams = await getFebBoxStreams({
               showboxId: showboxResult.showboxId,
               mediaType,
-              season: season || null,
-              episode: episode || null,
+              season: parsed.season,
+              episode: parsed.episode,
               uiToken: cfg.t,
             });
           }
@@ -274,8 +297,8 @@ export default {
             rawStreams = await getFebBoxStreams({
               showboxId: showboxResult.showboxId,
               mediaType,
-              season: season || null,
-              episode: episode || null,
+              season: parsed.season,
+              episode: parsed.episode,
               uiToken: cfg.t,
             });
           }
