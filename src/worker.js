@@ -1,4 +1,5 @@
 import { checkFebBoxCookie, getFebBoxStreams, getShowBoxData } from './engines.js';
+import { getConfigureHtml } from './configureHtml.js';
 
 const TMDB_API_KEY = '439c478a771f35c05022f9feabcca01c';
 
@@ -167,456 +168,142 @@ function htmlResponse(html) {
   });
 }
 
-function renderConfigureHtml() {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ShowFeb — Configure</title>
-  <style>
-    :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #2563eb;
-      --accent-soft: #eff6ff;
-      --accent-hover: #1d4ed8;
-    }
-    body.theme-showbox {
-      --bg: #fffafa;
-      --accent: #dc2626;
-      --accent-soft: #fef2f2;
-      --accent-hover: #b91c1c;
-    }
-    body.theme-febbox {
-      --bg: #f8fbff;
-      --accent: #2563eb;
-      --accent-soft: #eff6ff;
-      --accent-hover: #1d4ed8;
-    }
-    body.theme-both {
-      --bg: #f8fafc;
-      --accent: #2563eb;
-      --accent-soft: #f1f5f9;
-      --accent-hover: #1d4ed8;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 28px 14px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      justify-content: center;
-    }
-    .panel {
-      width: 100%;
-      max-width: 500px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 24px;
-      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
-    }
-    .top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 6px;
-    }
-    h1 {
-      margin: 0;
-      font-size: 1.45rem;
-      font-weight: 800;
-    }
-    .show-txt { color: #dc2626; }
-    .feb-txt { color: #2563eb; }
-    .lang-tag {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border: 1px solid var(--border);
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
-    .sub {
-      margin: 0 0 20px;
-      font-size: 0.88rem;
-      color: var(--muted);
-    }
-    .group { margin-bottom: 18px; }
-    label {
-      display: block;
-      font-size: 0.84rem;
-      font-weight: 700;
-      margin-bottom: 7px;
-    }
-    .slider-box {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-    .slider-heads {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-    }
-    .h-show { color: #dc2626; cursor: pointer; }
-    .h-both { color: #334155; cursor: pointer; }
-    .h-feb { color: #2563eb; cursor: pointer; }
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    .fallback-row {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
-    }
-    .fallback-row select {
-      width: auto;
-      margin: 0;
-      padding: 6px 10px;
-      font-size: 0.8rem;
-    }
-    .cookie-wrap {
-      display: flex;
-      gap: 8px;
-    }
-    .pw-box {
-      position: relative;
-      flex: 1;
-    }
-    .pw-box input {
-      padding-right: 56px;
-      margin-bottom: 0;
-    }
-    .show-btn {
-      position: absolute;
-      right: 6px;
-      top: 50%;
-      transform: translateY(-50%);
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      color: var(--text);
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 0.74rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-check {
-      border: 1px solid var(--accent);
-      background: #ffffff;
-      color: var(--accent);
-      border-radius: 8px;
-      padding: 0 14px;
-      font-weight: 700;
-      font-size: 0.82rem;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .btn-check:hover {
-      background: var(--accent-soft);
-    }
-    .status {
-      margin-top: 6px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      min-height: 16px;
-    }
-    .ok { color: #15803d; }
-    .err { color: #dc2626; }
-    .wait { color: #2563eb; }
-    input.ctrl, select.ctrl {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #ffffff;
-      color: var(--text);
-      font-size: 0.9rem;
-    }
-    .preview {
-      background: var(--accent-soft);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 18px;
-    }
-    .preview-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.7rem;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-    .preview-name {
-      font-size: 0.92rem;
-      font-weight: 800;
-      margin-bottom: 4px;
-    }
-    .preview-title {
-      font-size: 0.8rem;
-      white-space: pre-line;
-      line-height: 1.45;
-      color: #334155;
-    }
-    .btn-gen {
-      width: 100%;
-      padding: 12px;
-      border: none;
-      border-radius: 8px;
-      background: var(--accent);
-      color: #ffffff;
-      font-size: 0.94rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .btn-gen:hover {
-      background: var(--accent-hover);
-    }
-    .out {
-      display: none;
-      margin-top: 18px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-    }
-    .url-out {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      font-family: monospace;
-      font-size: 0.78rem;
-      word-break: break-all;
-      margin-bottom: 10px;
-    }
-    .out-actions {
-      display: flex;
-      gap: 8px;
-    }
-    .btn-sec {
-      flex: 1;
-      padding: 9px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #ffffff;
-      color: var(--text);
-      font-weight: 700;
-      font-size: 0.84rem;
-      cursor: pointer;
-      text-align: center;
-      text-decoration: none;
-    }
-  </style>
-</head>
-<body class="theme-both">
-  <div class="panel">
-    <div class="top">
-      <h1><span class="show-txt">Show</span><span class="feb-txt">Feb</span></h1>
-      <span class="lang-tag">Multi Language</span>
-    </div>
-    <p class="sub">White/Red ShowBox &amp; White/Blue FebBox addon with fallback and strict quality sort.</p>
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const pathname = url.pathname;
 
-    <div class="group">
-      <label>Engine Selection &amp; Fallback</label>
-      <div class="slider-box">
-        <div class="slider-heads">
-          <span class="h-show" id="pickShow">ShowBox</span>
-          <span class="h-both" id="pickBoth">Both</span>
-          <span class="h-feb" id="pickFeb">FebBox</span>
-        </div>
-        <input type="range" id="engineRange" min="0" max="2" step="1" value="1" />
-        <div class="fallback-row" id="fallbackWrap">
-          <span>Fallback Priority:</span>
-          <select class="ctrl" id="fallbackSelect">
-            <option value="febbox-first">FebBox Primary -> ShowBox Fallback</option>
-            <option value="showbox-first">ShowBox Primary -> FebBox Fallback</option>
-          </select>
-        </div>
-      </div>
-    </div>
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        },
+      });
+    }
 
-    <div class="group">
-      <label for="cookieInput">UI Cookie</label>
-      <div class="cookie-wrap">
-        <div class="pw-box">
-          <input class="ctrl" type="password" id="cookieInput" placeholder="Paste ui=... cookie" autocomplete="off" />
-          <button type="button" class="show-btn" id="togglePwBtn">Show</button>
-        </div>
-        <button type="button" class="btn-check" id="checkCookieBtn">Check Cookie</button>
-      </div>
-      <div class="status" id="cookieMsg"></div>
-    </div>
+    if (request.method === 'POST' && pathname === '/api/check-cookie') {
+      const body = await request.json().catch(() => ({}));
+      const result = await checkFebBoxCookie(body.cookie);
+      return jsonResponse(result);
+    }
 
-    <div class="group">
-      <label for="labelInput">Addon Label (Optional)</label>
-      <input class="ctrl" type="text" id="labelInput" placeholder="Optional label" />
-    </div>
+    if (
+      request.method === 'GET' &&
+      (pathname === '/' || pathname === '/configure' || pathname.endsWith('/configure'))
+    ) {
+      return htmlResponse(getConfigureHtml());
+    }
 
-    <div class="group">
-      <label for="fmtSelect">Formatter (6 Styles)</label>
-      <select class="ctrl" id="fmtSelect">
-        <option value="showfeb">1. ShowFeb Signature</option>
-        <option value="pawplay">2. PawPlay OTT Style</option>
-        <option value="nexus">3. Core Nexus Uniform</option>
-        <option value="rb3">4. RB3 Clean V4</option>
-        <option value="cinema">5. Cinema Card</option>
-        <option value="minimal">6. Minimalist Pro</option>
-      </select>
-    </div>
-
-    <div class="preview">
-      <div class="preview-top">
-        <span>PREVIEW</span>
-        <span>ORG FILE -> 4K -> 1080p -> 720p -> 360p</span>
-      </div>
-      <div class="preview-name" id="prevName"></div>
-      <div class="preview-title" id="prevTitle"></div>
-    </div>
-
-    <button type="button" class="btn-gen" id="generateBtn">Generate Addon Link</button>
-
-    <div class="out" id="outBox">
-      <label>Manifest URL</label>
-      <div class="url-out" id="urlText"></div>
-      <div class="out-actions">
-        <button type="button" class="btn-sec" id="copyBtn">Copy URL</button>
-        <a class="btn-sec" id="stremioLink" href="#">Open Stremio</a>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    (function () {
-      const rangeEl = document.getElementById('engineRange');
-      const fallbackWrap = document.getElementById('fallbackWrap');
-      const fallbackSelect = document.getElementById('fallbackSelect');
-      const cookieInput = document.getElementById('cookieInput');
-      const togglePwBtn = document.getElementById('togglePwBtn');
-      const checkCookieBtn = document.getElementById('checkCookieBtn');
-      const cookieMsg = document.getElementById('cookieMsg');
-      const labelInput = document.getElementById('labelInput');
-      const fmtSelect = document.getElementById('fmtSelect');
-      const generateBtn = document.getElementById('generateBtn');
-      const outBox = document.getElementById('outBox');
-      const urlText = document.getElementById('urlText');
-      const copyBtn = document.getElementById('copyBtn');
-      const stremioLink = document.getElementById('stremioLink');
-
-      function getMode() {
-        const v = Number(rangeEl.value);
-        if (v === 0) return 'showbox';
-        if (v === 2) return 'febbox';
-        return 'both';
+    const manifestMatch = pathname.match(/^\/([^/]+)\/manifest\.json$/);
+    if (request.method === 'GET' && manifestMatch) {
+      const cfg = decodeConfig(manifestMatch[1]);
+      if (!cfg || !cfg.t) {
+        return jsonResponse({ error: 'Invalid ShowFeb configuration' }, 400);
       }
+      const labelSuffix = cfg.n ? ` (${cfg.n})` : '';
+      const idSuffix = cfg.n ? cfg.n.toLowerCase().replace(/[^a-z0-9]/g, '') : cfg.t.slice(-8);
 
-      function renderPreview() {
-        const mode = getMode();
-        document.body.className = 'theme-' + mode;
-        fallbackWrap.style.display = mode === 'both' ? 'flex' : 'none';
-
-        const activeEngine =
-          mode === 'showbox'
-            ? 'ShowBox'
-            : mode === 'febbox'
-            ? 'FebBox'
-            : fallbackSelect.value === 'showbox-first'
-            ? 'ShowBox'
-            : 'FebBox';
-
-        const lbl = labelInput.value.trim();
-        const srcTag = lbl ? 'ShowFeb • ' + activeEngine + ' (' + lbl + ')' : 'ShowFeb • ' + activeEngine;
-        const file = 'Sample.Movie.2026.ORG.2160p.WEB-DL.DDP5.1.HEVC.mkv';
-        const qual = 'ORG FILE';
-        const style = fmtSelect.value;
-
-        let name = '';
-        let title = '';
-
-        if (style === 'showfeb') {
-          name = 'ShowFeb [' + qual + ']';
-          title = '📄 ' + file + '\\n🎞️ WEB-DL • HEVC • DDP5.1\\n🌐 Multi Language  |  💾 18.40 GB\\n⚡ Engine: ' + srcTag;
-        } else if (style === 'pawplay') {
-          name = '🎬 ' + activeEngine + ' • ' + qual;
-          title = '🍿 ' + file + '\\n🎞️ ' + qual + ' • WEB-DL • HEVC • MKV\\n🎧 Audio: Multi Language\\n🚀 Source: ' + srcTag + ' • 💾 18.40 GB';
-        } else if (style === 'nexus') {
-          name = '🖥️ ' + qual + ' ⚡ ' + activeEngine.toUpperCase();
-          title = '🚀 INSTANT ✅ ' + activeEngine.toUpperCase() + '\\n🎬 🍿 WEB-DL • HEVC\\n🎛️ 🎶 DDP5.1 • Multi Language\\n📁 ' + file + '\\n💾 18.40 GB  🔍 ' + srcTag;
-        } else if (style === 'rb3') {
-          name = 'SF ⚡ ' + qual + ' WEB-DL';
-          title = '📁 ' + file + '\\n🎬 HEVC • MKV\\n🔮 DDP5.1 • Multi Language\\n💾 18.40 GB • 🔍 ' + srcTag;
-        } else if (style === 'cinema') {
-          name = '🎬 ' + srcTag;
-          title = '🎞️ ' + qual + ' · WEB-DL · HEVC\\n🔊 DDP5.1 · Multi Language\\n📦 18.40 GB   💿 MKV\\n📄 ' + file;
-        } else {
-          name = qual + ' • ' + activeEngine;
-          title = file + '\\n18.40 GB | HEVC | Multi Language | ' + activeEngine;
-        }
-
-        document.getElementById('prevName').textContent = name;
-        document.getElementById('prevTitle').textContent = title;
-      }
-
-      document.getElementById('pickShow').addEventListener('click', function () {
-        rangeEl.value = 0;
-        renderPreview();
+      return jsonResponse({
+        id: `com.showfeb.addon.${idSuffix}`,
+        version: '1.0.0',
+        name: `ShowFeb${labelSuffix}`,
+        description: `ShowFeb Dual Engine (${(cfg.e || 'both').toUpperCase()}) • Multi Language`,
+        resources: ['stream'],
+        types: ['movie', 'series'],
+        idPrefixes: ['tt', 'tmdb'],
+        catalogs: [],
+        behaviorHints: { configurable: true },
       });
-      document.getElementById('pickBoth').addEventListener('click', function () {
-        rangeEl.value = 1;
-        renderPreview();
-      });
-      document.getElementById('pickFeb').addEventListener('click', function () {
-        rangeEl.value = 2;
-        renderPreview();
-      });
+    }
 
-      rangeEl.addEventListener('input', renderPreview);
-      fallbackSelect.addEventListener('change', renderPreview);
-      labelInput.addEventListener('input', renderPreview);
-      fmtSelect.addEventListener('change', renderPreview);
+    const streamMatch = pathname.match(/^\/([^/]+)\/stream\/(movie|series)\/(.+)\.json$/);
+    if (request.method === 'GET' && streamMatch) {
+      try {
+        const cfg = decodeConfig(streamMatch[1]);
+        if (!cfg || !cfg.t) return jsonResponse({ streams: [] });
 
-      togglePwBtn.addEventListener('click', function () {
-        const isPw = cookieInput.type === 'password';
-        cookieInput.type = isPw ? 'text' : 'password';
-        togglePwBtn.textContent = isPw ? 'Hide' : 'Show';
-      });
+        const type = streamMatch[2];
+        const id = decodeURIComponent(streamMatch[3]);
+        const parts = id.split(':');
+        const baseId = id.startsWith('tmdb:') ? `${parts[0]}:${parts[1]}` : parts[0];
+        const season = id.startsWith('tmdb:') ? Number(parts[2]) : Number(parts[1]);
+        const episode = id.startsWith('tmdb:') ? Number(parts[3]) : Number(parts[2]);
 
-      checkCookieBtn.addEventListener('click', async function () {
-        const val = cookieInput.value.trim();
-        if (!val) {
-          cookieMsg.className = 'status err';
-          cookieMsg.textContent = 'Enter a UI cookie first.';
-          return;
-        }
-        cookieMsg.className = 'status wait';
-        cookieMsg.textContent = 'Checking cookie...';
-        try {
-          const resp = await fetch('/api/check-cookie', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cookie: val })
+        const tmdbId = await resolveTmdbId(baseId, type);
+        if (!tmdbId) return jsonResponse({ streams: [] });
+
+        const mediaType = type === 'series' ? 'tv' : 'movie';
+        const engineMode = cfg.e || 'both';
+        const fallbackOrder = cfg.fb || 'febbox-first';
+
+        const showboxResult = await getShowBoxData({
+          tmdbId,
+          mediaType,
+          season: season || null,
+          episode: episode || null,
+          uiToken: cfg.t,
+        });
+
+        let rawStreams = [];
+        if (engineMode === 'showbox') {
+          rawStreams = showboxResult.streams;
+        } else if (engineMode === 'febbox') {
+          rawStreams = await getFebBoxStreams({
+            showboxId: showboxResult.showboxId,
+            mediaType,
+            season: season || null,
+            episode: episode || null,
+            uiToken: cfg.t,
           });
-          const data = await resp.json();
-          cookieMsg.className = 'status ' + (data.valid ? 'ok' : 'err');
-          cookieMsg.textContent = (data.valid ? '✅ ' : '❌ ') + (data.message || 'Done');
-        } catch (e) {
-          cookieMsg.className = 'status err';
-          cookieMsg.textContent = '❌ Request failed: ' + e.message;
+        } else if (fallbackOrder === 'showbox-first') {
+          rawStreams = showboxResult.streams;
+          if (rawStreams.length === 0 && showboxResult.showboxId) {
+            rawStreams = await getFebBoxStreams({
+              showboxId: showboxResult.showboxId,
+              mediaType,
+              season: season || null,
+              episode: episode || null,
+              uiToken: cfg.t,
+            });
+          }
+        } else {
+          if (showboxResult.showboxId) {
+            rawStreams = await getFebBoxStreams({
+              showboxId: showboxResult.showboxId,
+              mediaType,
+              season: season || null,
+              episode: episode || null,
+              uiToken: cfg.t,
+            });
+          }
+          if (rawStreams.length === 0) {
+            rawStreams = showboxResult.streams;
+          }
         }
+
+        const orderedStreams = sortAndFilterStrictQualities(rawStreams);
+        const formattedStreams = orderedStreams.map((s) => {
+          const card = formatStream(s, cfg.n, cfg.f || 'showfeb');
+          return {
+            name: card.name,
+            title: card.title,
+            url: s.url,
+            behaviorHints: s.headers
+              ? { notWebReady: true, proxyHeaders: { request: s.headers } }
+              : undefined,
+          };
+        });
+
+        return jsonResponse({ streams: formattedStreams });
+      } catch (err) {
+        console.error('[ShowFeb Worker Stream Error]', err.message);
+        return jsonResponse({ streams: [] });
+      }
+    }
+
+    return new Response('Not Found', { status: 404 });
+  },
+};
