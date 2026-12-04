@@ -87,21 +87,33 @@ export function normalizeQuality(rawQuality, fileName = '') {
   const q = String(rawQuality || '').toUpperCase().trim();
   const fn = String(fileName || '').toUpperCase();
 
-  if (q === 'ORG' || q === 'ORIGINAL' || q.includes('ORG')) return 'ORG FILE';
-  if (q === '4K' || q === '2160P' || fn.includes('2160P') || fn.includes('4K')) return '4K';
-  if (q === '1080P' || q === 'FHD' || fn.includes('1080P')) return '1080p';
-  if (q === '720P' || q === 'HD' || fn.includes('720P')) return '720p';
-  if (q === '360P' || fn.includes('360P')) return '360p';
+  if (q === 'ORG' || q === 'ORIGINAL' || q.includes('ORG') || fn.includes('.ORG.')) {
+    return 'ORG FILE';
+  }
+  if (q === '4K' || q === '2160P' || fn.includes('2160P') || /\b4K\b/.test(fn)) {
+    return '4K';
+  }
+  if (q === '1080P' || q === 'FHD' || fn.includes('1080P')) {
+    return '1080p';
+  }
+  if (q === '720P' || q === 'HD' || fn.includes('720P')) {
+    return '720p';
+  }
+  if (q === '360P' || fn.includes('360P')) {
+    return '360p';
+  }
 
-  const numMatch = q.match(/(\d{3,4})/);
+  const numMatch = `${q} ${fn}`.match(/(\d{3,4})[PK]?/);
   if (numMatch) {
     const res = parseInt(numMatch[1], 10);
     if (res >= 2160) return '4K';
     if (res >= 1080) return '1080p';
     if (res >= 720) return '720p';
-    if (res >= 360) return '360p';
+    if (res <= 360) return '360p';
+    return '720p';
   }
-  return null;
+
+  return '720p';
 }
 
 function formatBytes(sizeVal) {
@@ -119,13 +131,19 @@ function isLikelyVideo(name) {
 }
 
 function matchesEpisode(fileName, season, episode) {
-  const s = String(season).padStart(2, '0');
-  const e = String(episode).padStart(2, '0');
+  if (!season || !episode) return true;
+  const sNum = Number(season);
+  const eNum = Number(episode);
+  const s = String(sNum).padStart(2, '0');
+  const e = String(eNum).padStart(2, '0');
   const lower = String(fileName || '').toLowerCase();
+
   return (
     lower.includes(`s${s}e${e}`) ||
-    lower.includes(`s${Number(season)}e${Number(episode)}`) ||
-    lower.includes(`${Number(season)}x${e}`)
+    lower.includes(`s${sNum}e${eNum}`) ||
+    lower.includes(`${sNum}x${e}`) ||
+    lower.includes(`${sNum}x${eNum}`) ||
+    new RegExp(`(?:^|[^a-z0-9])e(?:p)?0?${eNum}(?:[^0-9]|$)`).test(lower)
   );
 }
 
@@ -235,7 +253,7 @@ export async function getFebBoxStreams({ showboxId, mediaType, season, episode, 
     const sharePageUrl = `${FEBBOX_ORIGIN}/mbp/to_share_page?box_type=${boxType}&mid=${showboxId}&json=1`;
     const shareRes = await fetch(sharePageUrl, {
       headers: { 'User-Agent': USER_AGENT, Cookie: cookieHeader },
-    }).then((r) => r.json());
+    }).then((r) => r.json()).catch(() => null);
 
     if (!shareRes || shareRes.code !== 1 || !shareRes.data) return [];
     const shareLink = shareRes.data.share_link || shareRes.data.shareLink;
@@ -253,7 +271,7 @@ export async function getFebBoxStreams({ showboxId, mediaType, season, episode, 
         Referer: `${FEBBOX_ORIGIN}/share/${shareKey}`,
         Cookie: cookieHeader,
       },
-    }).then((r) => r.json());
+    }).then((r) => r.json()).catch(() => null);
 
     const topList = listRes?.data?.file_list || [];
     let targetFiles = [];
@@ -278,7 +296,7 @@ export async function getFebBoxStreams({ showboxId, mediaType, season, episode, 
             Referer: `${FEBBOX_ORIGIN}/share/${shareKey}`,
             Cookie: cookieHeader,
           },
-        }).then((r) => r.json());
+        }).then((r) => r.json()).catch(() => null);
         candidateFiles = epRes?.data?.file_list || [];
       }
 
